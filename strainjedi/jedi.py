@@ -59,7 +59,7 @@ class Jedi:
         self.__q0, self.__qF, self.__delta_q = rics.subtract(self.__atoms0, self.__atomsF, self.__rim_list)
 
         self.__energies = epot  # optional energies of the geometries (legacy)
-        self.__deltaE = self.get_deltaE()  # energy difference between geometries
+        self.__deltaE = None  # energy difference between geometries
 
         self.__proc_E_RIMs = None  # list of percentual energy stored in single RIMs
         self.__part_rim_list = None  # rim list for election of atoms (legacy/unused)
@@ -251,6 +251,8 @@ class Jedi:
             raise ValueError(
                 "Hessian has not the fitting shape, possibly a partial hessian. Please try partial_analysis"
             )
+
+        self.__deltaE = self.get_deltaE()
 
         (
             self.__proc_E_RIMs,
