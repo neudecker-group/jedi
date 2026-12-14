@@ -455,6 +455,8 @@ class Jedi:
 
         self.__q0, self.__qF, self.__delta_q = rics.subtract(self.__atoms0, self.__atomsF, rim_list)
 
+        self.__deltaE = self.get_deltaE()
+
         (
             self.__proc_E_RIMs,
             self.__E_RIMs,
