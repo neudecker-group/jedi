@@ -443,7 +443,11 @@ class Jedi:
             has_custom_bonds = True
             self.__custom_bonds = self.__custom_bonds[np.isin(self.__custom_bonds, indices).all(axis=1)]
 
-        rim_list = rics.calculate(self.__atoms0, self.__indices, self.__custom_bonds)
+        rim_list = rics.intersect(
+            rics.calculate(self.__atoms0, self.__indices, self.__custom_bonds),
+            rics.calculate(self.__atomsF, self.__indices, self.__custom_bonds),
+        )
+        self.__rim_list = rim_list
         if len(rim_list) == 0:
             raise ValueError("Chosen indexlist has no rims")
 
@@ -514,39 +518,23 @@ class Jedi:
             rics.calculate(self.__atomsF, indices, self.__custom_bonds),
         )
 
-        ind = []
-        rim_list_c = []  # preparing for stacking rim_list to be able to use np.unique
+        ind = []  # flat indices over the concatenation of all four RIC types, as in E_RIMs/delta_q
+        new_rim_list = []
+        offset = 0
 
         for i in range(4):  # rim_list is always of length 4
-            if rim_list[i].shape == (0,):
-                rim_list_c.append([])
-            else:
-                if rim_p[i].shape[0] > 0:
-                    rim_list_c.append(np.vstack((rim_list[i], rim_p[i])))
-                else:
-                    rim_list_c.append(rim_list[i])
-
-            _, z = np.unique(rim_list_c[-1], return_counts=True, axis=0)
-            ind.append(np.where(z > 1)[0])  # get indices where ric is in both sets
-
-        for i in range(4):
-            ind[i] = ind[i] + np.sum([p.shape[0] for p in rim_list[0:i]])  # get correct indices for the stacked array
-        ind = np.hstack(ind).astype(int)
-
-        # Keep rim_list aligned with filtered E_RIMs/delta_q.
-        # ind is a "flat" index over the concatenation of rim_list[0], rim_list[1], rim_list[2], rim_list[3]
-        counts = [0 if getattr(rim_list[i], "size", 0) == 0 else rim_list[i].shape[0] for i in range(4)]
-        offsets = np.cumsum([0] + counts)  # length 5
-
-        new_rim_list = []
-        for i in range(4):
-            if counts[i] == 0:
+            if rim_list[i].shape[0] == 0:
                 new_rim_list.append(np.array([]))
                 continue
 
-            mask = (ind >= offsets[i]) & (ind < offsets[i + 1])
-            local_ind = ind[mask] - offsets[i]
-            new_rim_list.append(rim_list[i][local_ind])
+            # select the rics of the substructure, keeping the order of rim_list
+            wanted = {tuple(r) for r in rim_p[i].tolist()}
+            mask = np.array([tuple(r) in wanted for r in rim_list[i].tolist()])
+
+            new_rim_list.append(rim_list[i][mask])
+            ind.append(np.flatnonzero(mask) + offset)
+            offset += rim_list[i].shape[0]
+        ind = np.hstack(ind)
 
         # Side-effect: keep internal rim_list aligned to filtered arrays
         self.__rim_list = new_rim_list
