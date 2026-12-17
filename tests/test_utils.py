@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
 from ase import Atoms
+from ase.io import read
 from ase.vibrations.data import VibrationsData
 
-from strainjedi.utils import validate_hessian
+from strainjedi.utils import get_hbonds, validate_hessian
+from tests.resources import path_to_test_resources
 
 
 @pytest.mark.parametrize(
@@ -158,3 +160,20 @@ def permute_hessian(hessian, permutation):
     """Apply atom-wise permutation to a Hessian."""
     idx = atom_permutation_indices(permutation)
     return hessian[np.ix_(idx, idx)]
+
+
+# Hydrogen bonds of the periodic water crystal (tests/resources/h2o_crystal/opt.json) as [H, acceptor O]:
+# every one of the 24 H atoms donates exactly one hydrogen bond and every one of the 12 O atoms accepts two.
+H2O_CRYSTAL_HBONDS = [
+    [12, 5], [13, 3], [14, 4], [15, 2], [16, 0], [17, 1],
+    [18, 10], [19, 11], [20, 9], [21, 7], [22, 8], [23, 6],
+    [24, 10], [25, 11], [26, 9], [27, 7], [28, 8], [29, 6],
+    [30, 3], [31, 4], [32, 5], [33, 0], [34, 1], [35, 2],
+]  # fmt: skip
+
+
+def test_get_hbonds_water_crystal():
+    atoms = read(path_to_test_resources() / "h2o_crystal/opt.json")
+    hbonds = get_hbonds(atoms)
+    assert hbonds.dtype.kind == "i"
+    np.testing.assert_array_equal(hbonds, H2O_CRYSTAL_HBONDS)
