@@ -56,6 +56,7 @@ class Jedi:
         )
 
         self.__B = bmatrix.calculate(self.__atoms0, self.__rim_list)
+        self.__H_RICs = None
         self.__q0, self.__qF, self.__delta_q = rics.subtract(self.__atoms0, self.__atomsF, self.__rim_list)
 
         self.__energies = epot  # optional energies of the geometries (legacy)
@@ -114,6 +115,10 @@ class Jedi:
         return self.__B
 
     @property
+    def H_RICs(self):
+        return self.__H_RICs
+
+    @property
     def q0(self):
         return self.__q0
 
@@ -165,6 +170,7 @@ class Jedi:
             "energies": self.__energies,
             "hessian": self.__H,
             "bmatrix": self.__B,
+            "H_RICs": self.__H_RICs,
             "delta_q": self.__delta_q,
             "rim_list": self.__rim_list,
             "custom_bonds": self.__custom_bonds,
@@ -211,6 +217,7 @@ class Jedi:
             ("_Jedi__energies", "energies"),
             ("_Jedi__H", "hessian"),
             ("_Jedi__B", "bmatrix"),
+            ("_Jedi__H_RICs", "H_RICs"),
             ("_Jedi__delta_q", "delta_q"),
             ("_Jedi__rim_list", "rim_list"),
             ("_Jedi__custom_bonds", "custom_bonds"),
@@ -255,11 +262,11 @@ class Jedi:
         self.__deltaE = self.get_deltaE()
 
         (
+            self.__H_RICs,
             self.__proc_E_RIMs,
             self.__E_RIMs,
             self.__E_RIMs_total,
-            self.__proc_geom_RIMs,
-            self.__delta_q,
+            self.__proc_geom_RIMs
         ) = jedi_analysis(
             self.__atoms0,
             self.__rim_list,
@@ -462,11 +469,11 @@ class Jedi:
         self.__deltaE = self.get_deltaE()
 
         (
+            self.__H_RICs,
             self.__proc_E_RIMs,
             self.__E_RIMs,
             self.__E_RIMs_total,
-            self.__proc_geom_RIMs,
-            self.__delta_q,
+            self.__proc_geom_RIMs
         ) = jedi_analysis(
             self.__atomsF,
             rim_list,
@@ -648,7 +655,7 @@ def jedi_analysis(
             ase_units=use_ase_units,
         )
 
-    return proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs, delta_q
+    return H_q, proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs
 
 
 @deprecated("Use strainjedi.utils.get_hbonds instead.")

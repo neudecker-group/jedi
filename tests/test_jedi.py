@@ -311,7 +311,7 @@ class TestJediAnalysis:
         """Tests B.ndim==1 edge case in jedi_analysis(): the single-RIC B matrix as saved (1D)"""
         bmatrix_1d = np.loadtxt(path_to_test_resources() / "n2/bmatrix")
         assert bmatrix_1d.ndim == 1
-        proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs, _ = jedi_analysis(
+        _, proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs = jedi_analysis(
             n2_opt,
             n2_ref["rim_list"],
             bmatrix_1d,
