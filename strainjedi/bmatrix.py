@@ -139,18 +139,17 @@ def hessian_to_ric(B, H_cart):
     ----------
     B : numpy.ndarray
         Wilson B-matrix relating Cartesian displacements to internal
-        coordinate displacements. For a system with ``n_rics`` redundant
-        internal coordinates and ``n_cart`` Cartesian coordinates, the matrix
-        typically has shape ``(n_rics, n_cart)``.
+        coordinate displacements, of shape ``(n_rics, n_cart)`` for
+        ``n_rics`` redundant internal coordinates and ``n_cart`` Cartesian
+        coordinates (also for a single RIC).
     H_cart : numpy.ndarray
         Cartesian Hessian matrix of shape ``(n_cart, n_cart)``.
 
     Returns
     -------
     numpy.ndarray
-        Hessian matrix expressed in redundant internal coordinate space. The
-        returned array has shape ``(n_rics, n_rics)`` for a two-dimensional
-        B-matrix.
+        Hessian matrix expressed in redundant internal coordinate space, of
+        shape ``(n_rics, n_rics)``.
 
     Notes
     -----
@@ -174,9 +173,6 @@ def hessian_to_ric(B, H_cart):
     """
     B_plus = pinv(B)
     B_transp_plus = pinv(B.T)
-
-    if B.ndim == 1:
-        return B_transp_plus.dot(H_cart).dot(B_plus)
 
     P = p_matrix(B, B_plus)
     return P.dot(B_transp_plus).dot(H_cart).dot(B_plus).dot(P)
@@ -223,15 +219,12 @@ def pinv(B, rcond=1e-4):
     """
     Compute the pseudoinverse of a Wilson B-matrix.
 
-    For two-dimensional matrices, the Moore–Penrose pseudoinverse is computed
-    using :func:`numpy.linalg.pinv`. One-dimensional inputs are treated as a
-    special case and scaled by a factor of one-half.
+    The Moore–Penrose pseudoinverse is computed using :func:`numpy.linalg.pinv`.
 
     Parameters
     ----------
     B : numpy.ndarray
-        Wilson B-matrix or vector to invert. Typical matrix dimensions are
-        ``(n_rics, n_cart)``.
+        Wilson B-matrix to invert, of shape ``(n_rics, n_cart)``.
     rcond : float, optional
         Relative cutoff for small singular values passed to
         :func:`numpy.linalg.pinv`. Singular values smaller than
@@ -241,24 +234,8 @@ def pinv(B, rcond=1e-4):
     Returns
     -------
     numpy.ndarray
-        Pseudoinverse of ``B``. For a matrix input with shape
-        ``(n_rics, n_cart)``, the returned array has shape
-        ``(n_cart, n_rics)``.
-
-    Notes
-    -----
-    The one-dimensional special case
-
-    .. math::
-
-        B^+ = \\frac{B}{2}
-
-    is included for compatibility with code paths that represent a single
-    internal coordinate as a vector rather than a matrix.
+        Pseudoinverse of ``B`` with shape ``(n_cart, n_rics)``.
     """
-    if B.ndim == 1:
-        return B / 2
-
     return np.linalg.pinv(B, rcond)
 
 

@@ -266,7 +266,7 @@ class Jedi:
             self.__proc_E_RIMs,
             self.__E_RIMs,
             self.__E_RIMs_total,
-            self.__proc_geom_RIMs
+            self.__proc_geom_RIMs,
         ) = jedi_analysis(
             self.__atoms0,
             self.__rim_list,
@@ -473,7 +473,7 @@ class Jedi:
             self.__proc_E_RIMs,
             self.__E_RIMs,
             self.__E_RIMs_total,
-            self.__proc_geom_RIMs
+            self.__proc_geom_RIMs,
         ) = jedi_analysis(
             self.__atomsF,
             rim_list,
@@ -634,10 +634,7 @@ def jedi_analysis(
 
     # Energy calculations
     E_RIMs_total = 0.5 * delta_q.T.dot(H_q).dot(delta_q)
-    if B.ndim == 1:
-        E_RIMs = np.array([0.5 * delta_q[0] * H_q * delta_q[0]])
-    else:
-        E_RIMs = np.sum(0.5 * (delta_q * H_q).T * delta_q, axis=1)
+    E_RIMs = np.sum(0.5 * (delta_q * H_q).T * delta_q, axis=1)
     proc_E_RIMs = 100 * E_RIMs / E_RIMs_total
 
     proc_geom_RIMs = 100 * (E_RIMs_total - deltaE) / deltaE

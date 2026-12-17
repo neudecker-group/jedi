@@ -41,7 +41,7 @@ H2O_CRYSTAL_CASES = {
 JEDI_CASES = ["n2", "diethyldisulfid", *(f"h2o_crystal/{name}" for name in H2O_CRYSTAL_CASES)]
 
 
-def load_reference(path: Path, hessian_atoms: int) -> dict:
+def load_reference(path: Path) -> dict:
     """Load the reference results of one analysis from ``path``."""
     ref = {
         "ERIMs": np.loadtxt(path / "ERIMs", ndmin=1),
@@ -51,8 +51,8 @@ def load_reference(path: Path, hessian_atoms: int) -> dict:
         "proc_geom_RIMs": float(np.loadtxt(path / "proc_geom_RIMs")),
         "deltaE": float(np.loadtxt(path / "deltaE")),
         "jediInternalHessian": np.loadtxt(path / "jediInternalHessian"),
-        # A single RIC (N2) is saved as a 1D array; restore the (n_rics, 3 * atoms) shape.
-        "bmatrix": np.loadtxt(path / "bmatrix").reshape(-1, 3 * hessian_atoms),
+        # ndmin=2: a single RIC (N2) is saved as one row, B is still (1, 3 * atoms)
+        "bmatrix": np.loadtxt(path / "bmatrix", ndmin=2),
         "indices": np.loadtxt(path / "indices", ndmin=1).astype(int),
     }
     rims = np.load(path / "rim_list.npz")
@@ -141,19 +141,6 @@ def h2o_custom_bonds(h2o_opt):
     return get_hbonds(h2o_opt)
 
 
-########## REFERENCE DATA ###########
-
-
-@pytest.fixture(scope="session")
-def n2_ref():
-    return load_reference(path_to_test_resources() / "n2", hessian_atoms=2)
-
-
-@pytest.fixture(scope="session")
-def deds_ref():
-    return load_reference(path_to_test_resources() / "diethyldisulfid", hessian_atoms=16)
-
-
 ########## JEDI INSTANCES ###########
 @pytest.fixture(scope="session")
 def deds_jedi_fresh(deds_opt, deds_dist, deds_vibdata):
@@ -172,7 +159,7 @@ def jedi_case(request) -> JediCase:
         atoms0 = request.getfixturevalue(f"{prefix}_opt")
         j = Jedi(atoms0, request.getfixturevalue(f"{prefix}_dist"), request.getfixturevalue(f"{prefix}_vibdata"))
         j.run(printout=False)
-        return JediCase(name, j, load_reference(resources / name, len(atoms0)), len(atoms0), None)
+        return JediCase(name, j, load_reference(resources / name), len(atoms0), None)
 
     with_custom_bonds, mode = H2O_CRYSTAL_CASES[name.removeprefix("h2o_crystal/")]
     atoms0 = request.getfixturevalue("h2o_opt")
@@ -191,4 +178,4 @@ def jedi_case(request) -> JediCase:
         j.partial_analysis(indices=indices)
 
     hessian_atoms = len(indices) if mode == "partial" else len(atoms0)
-    return JediCase(name, j, load_reference(resources / name, hessian_atoms), hessian_atoms, custom_bonds)
+    return JediCase(name, j, load_reference(resources / name), hessian_atoms, custom_bonds)

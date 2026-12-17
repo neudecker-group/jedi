@@ -1,4 +1,4 @@
-"""Tests of the JEDI analysis (Jedi class and jedi_analysis()).
+"""Tests of the JEDI analysis (Jedi class).
 
 Per test system, every component of the analysis is checked for its shape and against the reference:
 RIC list, Hessian, B matrix, delta_q, delta_E, E_RIMs, proc_E_RIMs, E_RIMs_total and proc_geom_RIMs.
@@ -15,7 +15,7 @@ import pytest
 from ase import io
 from ase.vibrations.vibrations import VibrationsData
 
-from strainjedi.jedi import Jedi, jedi_analysis
+from strainjedi.jedi import Jedi
 from tests.conftest import JEDI_CASES, JediCase
 from tests.resources import path_to_test_resources
 
@@ -77,9 +77,16 @@ def check_hessian_reference(case: JediCase):
 
 
 def check_b_matrix_shape(case: JediCase):
-    # B is built for all RICs of the structure before post_process() selects the substructure,
-    # so its rows are taken from the reference; its columns are the Cartesian coordinates of the Hessian atoms.
-    assert case.jedi.B.shape == (case.ref["bmatrix"].shape[0], 3 * case.hessian_atoms)
+    """B is always 2D: one row per RIC, one column per Cartesian coordinate of the Hessian atoms."""
+    B = case.jedi.B
+    assert B.ndim == 2
+    if case.name in H2O_PARTIAL:
+        # partial_analysis() keeps B for the RICs before post_process() selects the substructure,
+        # so the number of rows is not that of the final rim_list and is taken from the reference.
+        n_rows = case.ref["bmatrix"].shape[0]
+    else:
+        n_rows = n_rics(case.jedi.rim_list)
+    assert B.shape == (n_rows, 3 * case.hessian_atoms)
 
 
 def check_b_matrix_reference(case: JediCase):
@@ -300,30 +307,6 @@ class TestJEDIConsistency:
             expected = np.sort(jedi_case.custom_bonds, axis=1)
             expected = expected[np.lexsort((expected[:, 1], expected[:, 0]))]
             np.testing.assert_array_equal(jedi_case.jedi.custom_bonds, expected)
-
-
-class TestJediAnalysis:
-    """
-    Tests the jedi_analysis() function on its own.
-    """
-
-    def test_e_rims_linear_molecule(self, n2_opt, n2_ref):
-        """Tests B.ndim==1 edge case in jedi_analysis(): the single-RIC B matrix as saved (1D)"""
-        bmatrix_1d = np.loadtxt(path_to_test_resources() / "n2/bmatrix")
-        assert bmatrix_1d.ndim == 1
-        _, proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs = jedi_analysis(
-            n2_opt,
-            n2_ref["rim_list"],
-            bmatrix_1d,
-            n2_ref["jediInternalHessian"],
-            n2_ref["delta_q"],
-            n2_ref["deltaE"],
-            printout=False,
-        )
-        np.testing.assert_allclose(E_RIMs, n2_ref["ERIMs"], **TOL)
-        np.testing.assert_allclose(proc_E_RIMs, n2_ref["procERIMs"], **TOL)
-        np.testing.assert_allclose(E_RIMs_total, n2_ref["ERIMs_total"], **TOL)
-        np.testing.assert_allclose(proc_geom_RIMs, n2_ref["proc_geom_RIMs"], **TOL)
 
 
 class TestGetRims:
