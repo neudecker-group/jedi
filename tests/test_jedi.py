@@ -352,6 +352,55 @@ def test_erims_from_h_rics(jedi_case):
     np.testing.assert_allclose(j.E_RIMs, 0.5 * j.delta_q * (j.H_RICs @ j.delta_q), **TOL)
 
 
+def flat_rics(rim_list) -> list[tuple]:
+    """All RICs as (RIC type, atom indices), in the order of E_RIMs and delta_q."""
+    return [(ric_type, tuple(ric)) for ric_type, rims in enumerate(rim_list) for ric in np.asarray(rims).tolist()]
+
+
+@pytest.mark.parametrize("custom", ["", "_custom"], ids=["no_custom_bonds", "custom_bonds"])
+class TestSubstructureSelection:
+    """
+    Logic of selecting a substructure via run(indices=...) (post_process()) and partial_analysis(),
+    checked between the h2o_crystal cases with the same indices.
+    """
+
+    def test_indices_run_and_partial_analysis_have_same_rics(self, jedi_cases, custom):
+        """Both select the same RICs in the same order and therefore get the same delta_q"""
+        indices_run = jedi_cases(f"h2o_crystal/indices_run{custom}").jedi
+        partial = jedi_cases(f"h2o_crystal/partial_analysis{custom}").jedi
+        assert flat_rics(partial.rim_list) == flat_rics(indices_run.rim_list)
+        np.testing.assert_allclose(partial.delta_q, indices_run.delta_q, **TOL)
+
+    def test_substructure_has_exactly_the_rics_within_indices(self, jedi_cases, h2o_indices, custom):
+        """run(indices=...) keeps every RIC of run() whose atoms are all in indices, and no other RIC"""
+        full = jedi_cases(f"h2o_crystal/run{custom}").jedi
+        indices_run = jedi_cases(f"h2o_crystal/indices_run{custom}").jedi
+        inside = [ric for ric in flat_rics(full.rim_list) if set(ric[1]) <= set(h2o_indices)]
+        assert inside, "the substructure has no RICs"
+        assert sorted(flat_rics(indices_run.rim_list)) == sorted(inside)
+
+    def test_indices_run_is_ordered_subset_of_run(self, jedi_cases, custom):
+        """The RICs of run(indices=...) appear in run() in the same order and with the same delta_q and E_RIMs"""
+        full = jedi_cases(f"h2o_crystal/run{custom}").jedi
+        indices_run = jedi_cases(f"h2o_crystal/indices_run{custom}").jedi
+        full_rics = flat_rics(full.rim_list)
+        positions = [full_rics.index(ric) for ric in flat_rics(indices_run.rim_list)]
+        assert positions == sorted(positions)
+        np.testing.assert_allclose(indices_run.delta_q, np.asarray(full.delta_q)[positions], **TOL)
+        np.testing.assert_allclose(indices_run.E_RIMs, np.asarray(full.E_RIMs)[positions], **TOL)
+
+    def test_indices_with_all_atoms_equal_run(self, jedi_cases, h2o_opt, h2o_dist, h2o_vibdata, custom):
+        """run(indices=all atoms) gives the same results as run()"""
+        full = jedi_cases(f"h2o_crystal/run{custom}")
+        j = Jedi(h2o_opt, h2o_dist, h2o_vibdata)
+        if full.custom_bonds is not None:
+            j.add_custom_bonds(full.custom_bonds)
+        j.run(indices=list(range(len(h2o_opt))), printout=False)
+        assert flat_rics(j.rim_list) == flat_rics(full.jedi.rim_list)
+        for attr in ("delta_q", "E_RIMs", "proc_E_RIMs", "E_RIMs_total", "proc_geom_RIMs"):
+            np.testing.assert_allclose(getattr(j, attr), getattr(full.jedi, attr), err_msg=attr, **TOL)
+
+
 class TestGetRims:
     """
     Tests for the RIC list that are not covered by the reference data.

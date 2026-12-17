@@ -153,10 +153,7 @@ def deds_jedi_fresh(deds_opt, deds_dist, deds_vibdata):
     return Jedi(deds_opt, deds_dist, deds_vibdata)
 
 
-@pytest.fixture(scope="session")
-def jedi_case(request) -> JediCase:
-    """Jedi instance after its analysis plus reference data; parametrize indirectly with names from JEDI_CASES."""
-    name = request.param
+def _build_jedi_case(name: str, request) -> JediCase:
     resources = path_to_test_resources()
 
     if name in ("n2", "diethyldisulfid"):
@@ -184,3 +181,25 @@ def jedi_case(request) -> JediCase:
 
     hessian_atoms = len(indices) if mode == "partial" else len(atoms0)
     return JediCase(name, j, load_reference(resources / name), hessian_atoms, custom_bonds)
+
+
+@pytest.fixture(scope="session")
+def jedi_cases(request):
+    """Return a function giving the JediCase for a name from JEDI_CASES; each case is built only once.
+
+    Use it in tests that compare several cases; for a single case parametrize ``jedi_case`` indirectly.
+    """
+    built = {}
+
+    def get(name: str) -> JediCase:
+        if name not in built:
+            built[name] = _build_jedi_case(name, request)
+        return built[name]
+
+    return get
+
+
+@pytest.fixture(scope="session")
+def jedi_case(request, jedi_cases) -> JediCase:
+    """Jedi instance after its analysis plus reference data; parametrize indirectly with names from JEDI_CASES."""
+    return jedi_cases(request.param)
