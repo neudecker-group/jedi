@@ -69,7 +69,7 @@ def deds_run(deds_opt, deds_dist, deds_vibdata):
 @pytest.fixture
 def h2o_partial(h2o_opt, h2o_dist, h2o_partial_vibdata, h2o_indices):
     j = Jedi(h2o_opt, h2o_dist, h2o_partial_vibdata)
-    j.partial_analysis(indices=h2o_indices)
+    j.partial_analysis(indices=h2o_indices, printout=False)
     return j
 
 

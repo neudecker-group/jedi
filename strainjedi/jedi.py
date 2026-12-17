@@ -434,13 +434,17 @@ class Jedi:
             man_strain=man_strain,
         )
 
-    def partial_analysis(self, indices, ase_units=False):
+    def partial_analysis(self, indices, ase_units=False, printout: bool = True):
         """
         Analyse a substructure with given indices.
 
         Args:
             indices:
                 list of indices of atoms in desired substructure
+            ase_units: boolean
+                flag to get eV for energies, Å for lengths and degree for angles, otherwise it is kcal/mol, Bohr and radians
+            printout: boolean
+                flag to print the results
         """
         # for calculation with partial hessian
         if 3 * len(indices) < len(self.__H):
@@ -489,17 +493,18 @@ class Jedi:
         self.__E_RIMs_total = float(np.sum(self.__E_RIMs))
         self.__proc_geom_RIMs = 100 * (float(np.sum(self.__E_RIMs)) - self.__deltaE) / self.__deltaE
 
-        reporting.jedi_printout(
-            self.__atoms0,
-            self.__rim_list,
-            self.__delta_q,
-            self.__deltaE,
-            self.__E_RIMs_total,
-            self.__proc_geom_RIMs,
-            self.__proc_E_RIMs,
-            self.__E_RIMs,
-            ase_units=ase_units,
-        )
+        if printout:
+            reporting.jedi_printout(
+                self.__atoms0,
+                self.__rim_list,
+                self.__delta_q,
+                self.__deltaE,
+                self.__E_RIMs_total,
+                self.__proc_geom_RIMs,
+                self.__proc_E_RIMs,
+                self.__E_RIMs,
+                ase_units=ase_units,
+            )
 
         if has_custom_bonds:
             self.__custom_bonds = old_custom_bonds  # restore the user input

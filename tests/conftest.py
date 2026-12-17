@@ -177,7 +177,7 @@ def _build_jedi_case(name: str, request) -> JediCase:
     elif mode == "indices":
         j.run(indices=indices, printout=False)
     else:
-        j.partial_analysis(indices=indices)
+        j.partial_analysis(indices=indices, printout=False)
 
     hessian_atoms = len(indices) if mode == "partial" else len(atoms0)
     return JediCase(name, j, load_reference(resources / name), hessian_atoms, custom_bonds)
