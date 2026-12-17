@@ -8,12 +8,9 @@ import io
 import ase.io
 import numpy as np
 import pytest
-from ase.vibrations.vibrations import VibrationsData
 
 from strainjedi.io.json_jedi import read_json, write_json
 from strainjedi.jedi import Jedi
-
-HCN_PARTIAL_INDICES = [2, 3, 5, 8, 9, 11]
 
 # Public properties that make up the Jedi state stored by todict().
 STATE_PROPERTIES = [
@@ -69,10 +66,9 @@ def deds_run(deds_opt, deds_dist, deds_vibdata):
 
 
 @pytest.fixture
-def hcn_partial(hcn_opt, hcn_dist, hcn_ref):
-    parthess = VibrationsData.from_2d(hcn_opt, hcn_ref["parthess"], indices=HCN_PARTIAL_INDICES)
-    j = Jedi(hcn_opt, hcn_dist, parthess)
-    j.partial_analysis(indices=HCN_PARTIAL_INDICES)
+def h2o_partial(h2o_opt, h2o_dist, h2o_partial_vibdata, h2o_indices):
+    j = Jedi(h2o_opt, h2o_dist, h2o_partial_vibdata)
+    j.partial_analysis(indices=h2o_indices)
     return j
 
 
@@ -85,16 +81,16 @@ def test_roundtrip_after_run(deds_run, tmp_path):
     assert_same_state(roundtrip(deds_run, tmp_path), deds_run)
 
 
-def test_roundtrip_after_run_linear_molecule(hcn_opt, hcn_dist, hcn_vibdata, tmp_path):
-    j = Jedi(hcn_opt, hcn_dist, hcn_vibdata)
+def test_roundtrip_after_run_linear_molecule(n2_opt, n2_dist, n2_vibdata, tmp_path):
+    j = Jedi(n2_opt, n2_dist, n2_vibdata)
     j.run(printout=False)
     assert_same_state(roundtrip(j, tmp_path), j)
 
 
-def test_roundtrip_after_partial_analysis(hcn_partial, tmp_path):
-    loaded = roundtrip(hcn_partial, tmp_path)
-    assert_same_state(loaded, hcn_partial)
-    assert list(loaded.indices) == HCN_PARTIAL_INDICES
+def test_roundtrip_after_partial_analysis(h2o_partial, h2o_indices, tmp_path):
+    loaded = roundtrip(h2o_partial, tmp_path)
+    assert_same_state(loaded, h2o_partial)
+    assert list(loaded.indices) == h2o_indices
 
 
 def test_roundtrip_with_custom_bonds(deds_opt, deds_dist, deds_vibdata, tmp_path):
@@ -142,9 +138,9 @@ def test_loaded_run_visualizes_like_the_original(deds_run, tmp_path, ase_units):
     assert_same_visualization(actual, expected)
 
 
-def test_loaded_partial_analysis_visualizes_like_the_original(hcn_partial, tmp_path):
-    expected = visualization_summary(hcn_partial, tmp_path / "original")
-    loaded = roundtrip(hcn_partial, tmp_path)
+def test_loaded_partial_analysis_visualizes_like_the_original(h2o_partial, tmp_path):
+    expected = visualization_summary(h2o_partial, tmp_path / "original")
+    loaded = roundtrip(h2o_partial, tmp_path)
     actual = visualization_summary(loaded, tmp_path / "loaded")
     assert_same_visualization(actual, expected)
 

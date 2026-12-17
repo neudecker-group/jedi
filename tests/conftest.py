@@ -1,15 +1,93 @@
-import ase.units
+"""Contains fixtures shared for all JEDI tests.
+
+Test systems (tests/resources/):
+
+- ``n2``: a single bond -- the smallest possible case with exactly one RIC.
+- ``diethyldisulfid``: an isolated molecule with bonds, angles and dihedral angles.
+- ``h2o_crystal``: a periodic water crystal (PBC). Its hydrogen bonds are added as custom bonds,
+  and it is analysed with ``run()``, ``run(indices=...)`` and ``partial_analysis()``,
+  each with and without custom bonds. One reference directory per case.
+- ``h2o2``: only used to check the warnings when the RICs change between the structures.
+
+All reference data are stored in the units strainjedi uses internally (Hartree, Bohr, radians),
+so no unit conversion is needed when comparing.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
 import numpy as np
 import pytest
 from ase.io import read
 from ase.vibrations.vibrations import VibrationsData
 
-from strainjedi.jedi import Jedi, jedi_analysis
+from strainjedi.jedi import Jedi
+from strainjedi.utils import get_hbonds
 from tests.resources import path_to_test_resources
 
-"""Contains fixtures shared for all JEDI tests"""
+RIC_TYPES = ("bonds", "custom", "angles", "dihedrals")  # order of Jedi.rim_list
+
+# h2o_crystal reference directory -> (custom bonds added?, how the analysis is run)
+H2O_CRYSTAL_CASES = {
+    "run": (False, "run"),
+    "run_custom": (True, "run"),
+    "indices_run": (False, "indices"),
+    "indices_run_custom": (True, "indices"),
+    "partial_analysis": (False, "partial"),
+    "partial_analysis_custom": (True, "partial"),
+}
+
+# Names accepted by the indirectly parametrized ``jedi_case`` fixture.
+JEDI_CASES = ["n2", "diethyldisulfid", *(f"h2o_crystal/{name}" for name in H2O_CRYSTAL_CASES)]
+
+
+def load_reference(path: Path, hessian_atoms: int) -> dict:
+    """Load the reference results of one analysis from ``path``."""
+    ref = {
+        "ERIMs": np.loadtxt(path / "ERIMs", ndmin=1),
+        "procERIMs": np.loadtxt(path / "procERIMs", ndmin=1),
+        "delta_q": np.loadtxt(path / "delta_q", ndmin=1),
+        "ERIMs_total": float(np.loadtxt(path / "ERIMs_total")),
+        "proc_geom_RIMs": float(np.loadtxt(path / "proc_geom_RIMs")),
+        "deltaE": float(np.loadtxt(path / "deltaE")),
+        "jediInternalHessian": np.loadtxt(path / "jediInternalHessian"),
+        # A single RIC (N2) is saved as a 1D array; restore the (n_rics, 3 * atoms) shape.
+        "bmatrix": np.loadtxt(path / "bmatrix").reshape(-1, 3 * hessian_atoms),
+        "indices": np.loadtxt(path / "indices", ndmin=1).astype(int),
+    }
+    rims = np.load(path / "rim_list.npz")
+    ref["rim_list"] = [rims[ric_type] for ric_type in RIC_TYPES]
+    return ref
+
+
+@dataclass(frozen=True)
+class JediCase:
+    """A Jedi instance after its analysis, together with the reference results."""
+
+    name: str
+    jedi: Jedi
+    ref: dict
+    hessian_atoms: int  # atoms covered by the Hessian: all atoms, or the indices of a partial Hessian
+    custom_bonds: np.ndarray | None  # custom bonds as given to add_custom_bonds()
+
 
 ########## ATOMS OBJECTS ############
+
+
+# N2
+@pytest.fixture(scope="session")
+def n2_opt():
+    return read(path_to_test_resources() / "n2/opt.json")
+
+
+@pytest.fixture(scope="session")
+def n2_dist():
+    return read(path_to_test_resources() / "n2/dis.json")
+
+
+@pytest.fixture(scope="session")
+def n2_vibdata():
+    return VibrationsData.read(path_to_test_resources() / "n2/modes.json")
 
 
 # Diethyldisulfide
@@ -28,74 +106,52 @@ def deds_vibdata():
     return VibrationsData.read(path_to_test_resources() / "diethyldisulfid/modes.json")
 
 
+# Water crystal (periodic)
 @pytest.fixture(scope="session")
-def deds_rim_list():
-    ref_file = np.load(path_to_test_resources() / "diethyldisulfid/rim_list.npz")
-    return [
-        ref_file["bonds"],
-        ref_file["custom"],
-        ref_file["angles"],
-        ref_file["dihedrals"],
-    ]
-
-
-# HCN
-@pytest.fixture(scope="session")
-def hcn_opt():
-    return read(path_to_test_resources() / "hcn/opt.json")
+def h2o_opt():
+    return read(path_to_test_resources() / "h2o_crystal/opt.json")
 
 
 @pytest.fixture(scope="session")
-def hcn_dist():
-    return read(path_to_test_resources() / "hcn/dis.json")
+def h2o_dist():
+    return read(path_to_test_resources() / "h2o_crystal/dis.json")
 
 
 @pytest.fixture(scope="session")
-def hcn_vibdata():
-    return VibrationsData.read(path_to_test_resources() / "hcn/modes.json")
+def h2o_vibdata():
+    return VibrationsData.read(path_to_test_resources() / "h2o_crystal/modes.json")
 
 
 @pytest.fixture(scope="session")
-def hcn_rim_list():
-    ref_file = np.load(path_to_test_resources() / "hcn/rim_list.npz")
-    return [
-        ref_file["bonds"],
-        ref_file["custom"],
-        ref_file["angles"],
-        ref_file["dihedrals"],
-    ]
+def h2o_indices():
+    """Atoms of the substructure used for run(indices=...) and partial_analysis()."""
+    return np.loadtxt(path_to_test_resources() / "h2o_crystal/partial_analysis/indices").astype(int).tolist()
+
+
+@pytest.fixture(scope="session")
+def h2o_partial_vibdata(h2o_opt, h2o_indices):
+    """Partial Hessian covering only ``h2o_indices``."""
+    parthess = np.loadtxt(path_to_test_resources() / "h2o_crystal/parthess")
+    return VibrationsData.from_2d(h2o_opt, parthess, indices=h2o_indices)
+
+
+@pytest.fixture(scope="session")
+def h2o_custom_bonds(h2o_opt):
+    """Hydrogen bonds of the relaxed crystal, used as custom bonds."""
+    return get_hbonds(h2o_opt)
 
 
 ########## REFERENCE DATA ###########
 
 
-# Diethyldisulfide
+@pytest.fixture(scope="session")
+def n2_ref():
+    return load_reference(path_to_test_resources() / "n2", hessian_atoms=2)
+
+
 @pytest.fixture(scope="session")
 def deds_ref():
-    deds_path = path_to_test_resources() / "diethyldisulfid"
-    return {
-        "ERIMs": np.loadtxt(deds_path / "ERIMs"),
-        "procERIMs": np.loadtxt(deds_path / "procERIMs"),
-        "delta_q": np.loadtxt(deds_path / "delta_q"),
-        "energies": np.loadtxt(deds_path / "energies"),
-        "jediInternalHessian": np.loadtxt(deds_path / "jediInternalHessian"),
-        "bmatrix": np.loadtxt(deds_path / "bmatrix"),
-    }
-
-
-# HCN
-@pytest.fixture(scope="session")
-def hcn_ref():
-    hcn_path = path_to_test_resources() / "hcn"
-    return {
-        "ERIMs": np.loadtxt(hcn_path / "ERIMs"),
-        "procERIMs": np.loadtxt(hcn_path / "pERIMs"),
-        "parthess": np.loadtxt(hcn_path / "parthess"),
-        "bmatrix": np.loadtxt(hcn_path / "bmatrix"),
-        "jediInternalHessian": np.loadtxt(hcn_path / "jediInternalHessian"),
-        "energies": np.loadtxt(hcn_path / "energies"),
-        "delta_q": np.loadtxt(hcn_path / "delta_q"),
-    }
+    return load_reference(path_to_test_resources() / "diethyldisulfid", hessian_atoms=16)
 
 
 ########## JEDI INSTANCES ###########
@@ -106,77 +162,33 @@ def deds_jedi_fresh(deds_opt, deds_dist, deds_vibdata):
 
 
 @pytest.fixture(scope="session")
-def deds_jedi_with_rims(deds_opt, deds_dist, deds_vibdata):
-    """Jedi instance with common RICs computed."""
-    return Jedi(deds_opt, deds_dist, deds_vibdata)
+def jedi_case(request) -> JediCase:
+    """Jedi instance after its analysis plus reference data; parametrize indirectly with names from JEDI_CASES."""
+    name = request.param
+    resources = path_to_test_resources()
 
+    if name in ("n2", "diethyldisulfid"):
+        prefix = "n2" if name == "n2" else "deds"
+        atoms0 = request.getfixturevalue(f"{prefix}_opt")
+        j = Jedi(atoms0, request.getfixturevalue(f"{prefix}_dist"), request.getfixturevalue(f"{prefix}_vibdata"))
+        j.run(printout=False)
+        return JediCase(name, j, load_reference(resources / name, len(atoms0)), len(atoms0), None)
 
-@pytest.fixture(scope="session")
-def deds_jedi_full_run(deds_opt, deds_dist, deds_vibdata):
-    """Jedi instance after full run()"""
-    j = Jedi(deds_opt, deds_dist, deds_vibdata)
-    j.run(printout=False)
-    # necessary here for correct units when assert_allclose within tolerance.
-    j._Jedi__E_RIMs = j.E_RIMs / ase.units.kcal * ase.units.mol * ase.units.Hartree
-    j._Jedi__deltaE = j.deltaE / ase.units.kcal * ase.units.mol * ase.units.Hartree
-    return j
+    with_custom_bonds, mode = H2O_CRYSTAL_CASES[name.removeprefix("h2o_crystal/")]
+    atoms0 = request.getfixturevalue("h2o_opt")
+    indices = request.getfixturevalue("h2o_indices")
+    custom_bonds = request.getfixturevalue("h2o_custom_bonds") if with_custom_bonds else None
+    modes = request.getfixturevalue("h2o_partial_vibdata" if mode == "partial" else "h2o_vibdata")
 
+    j = Jedi(atoms0, request.getfixturevalue("h2o_dist"), modes)
+    if custom_bonds is not None:
+        j.add_custom_bonds(custom_bonds)
+    if mode == "run":
+        j.run(printout=False)
+    elif mode == "indices":
+        j.run(indices=indices, printout=False)
+    else:
+        j.partial_analysis(indices=indices)
 
-@pytest.fixture(scope="session")
-def hcn_jedi_full_run(hcn_opt, hcn_dist, hcn_vibdata):
-    """Jedi instance for HCN after full run()"""
-    j = Jedi(hcn_opt, hcn_dist, hcn_vibdata)
-    j.run(printout=False)
-    # necessary here for correct units when assert_allclose within tolerance.
-    j._Jedi__E_RIMs = j.E_RIMs / ase.units.kcal * ase.units.mol * ase.units.Hartree
-    return j
-
-
-@pytest.fixture(scope="session")
-def hcn_jedi_partial(hcn_opt, hcn_dist, hcn_ref):
-    """Jedi instance for HCN after partial_analysis()."""
-    parthess = VibrationsData.from_2d(hcn_opt, hcn_ref["parthess"], indices=[2, 3, 5, 8, 9, 11])
-    j = Jedi(hcn_opt, hcn_dist, parthess)
-    j.partial_analysis(indices=[2, 3, 5, 8, 9, 11])
-    # necessary here for correct units when assert_allclose within tolerance.
-    j._Jedi__E_RIMs = j.E_RIMs / ase.units.kcal * ase.units.mol * ase.units.Hartree
-    return j
-
-
-########### RESULTS OF JEDI_ANALYSIS() ############
-@pytest.fixture(scope="session")
-def deds_analysis(deds_opt, deds_rim_list, deds_ref):
-    proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs, delta_q = jedi_analysis(
-        deds_opt,
-        deds_rim_list,
-        deds_ref["bmatrix"],
-        deds_ref["jediInternalHessian"],
-        deds_ref["delta_q"],
-        deds_ref["energies"][0],
-        printout=False,
-    )
-    return {
-        "procERIMs": proc_E_RIMs,
-        "ERIMs": E_RIMs / ase.units.kcal * ase.units.mol * ase.units.Hartree,
-        "ERIMs_total": E_RIMs_total * ase.units.mol / ase.units.kcal * ase.units.Hartree,
-        "proc_geom_RIMs": proc_geom_RIMs,
-    }
-
-
-@pytest.fixture(scope="session")
-def hcn_analysis(hcn_opt, hcn_rim_list, hcn_ref):
-    proc_E_RIMs, E_RIMs, E_RIMs_total, proc_geom_RIMs, delta_q = jedi_analysis(
-        hcn_opt,
-        hcn_rim_list,
-        hcn_ref["bmatrix"],
-        hcn_ref["jediInternalHessian"],
-        hcn_ref["delta_q"],
-        hcn_ref["energies"][0],
-        printout=False,
-    )
-    return {
-        "procERIMs": proc_E_RIMs,
-        "ERIMs": E_RIMs / ase.units.kcal * ase.units.mol * ase.units.Hartree,
-        "ERIMs_total": E_RIMs_total * ase.units.mol / ase.units.kcal * ase.units.Hartree,
-        "proc_geom_RIMs": proc_geom_RIMs,
-    }
+    hessian_atoms = len(indices) if mode == "partial" else len(atoms0)
+    return JediCase(name, j, load_reference(resources / name, hessian_atoms), hessian_atoms, custom_bonds)
