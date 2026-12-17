@@ -42,17 +42,22 @@ JEDI_CASES = ["n2", "diethyldisulfid", *(f"h2o_crystal/{name}" for name in H2O_C
 
 
 def load_reference(path: Path) -> dict:
-    """Load the reference results of one analysis from ``path``."""
+    """Load the reference results of one analysis from ``path``.
+
+    The keys are the file names, which are those of the Jedi properties
+    (except ``H_cart`` -> ``Jedi.H`` and ``B_matrix`` -> ``Jedi.B``).
+    """
+    # ndmin: a single RIC (N2) is saved as a scalar/one row, but the arrays keep their dimensions
     ref = {
-        "ERIMs": np.loadtxt(path / "ERIMs", ndmin=1),
-        "procERIMs": np.loadtxt(path / "procERIMs", ndmin=1),
+        "E_RIMs": np.loadtxt(path / "E_RIMs", ndmin=1),
+        "proc_E_RIMs": np.loadtxt(path / "proc_E_RIMs", ndmin=1),
         "delta_q": np.loadtxt(path / "delta_q", ndmin=1),
-        "ERIMs_total": float(np.loadtxt(path / "ERIMs_total")),
+        "E_RIMs_total": float(np.loadtxt(path / "E_RIMs_total")),
         "proc_geom_RIMs": float(np.loadtxt(path / "proc_geom_RIMs")),
         "deltaE": float(np.loadtxt(path / "deltaE")),
-        "jediInternalHessian": np.loadtxt(path / "jediInternalHessian"),
-        # ndmin=2: a single RIC (N2) is saved as one row, B is still (1, 3 * atoms)
-        "bmatrix": np.loadtxt(path / "bmatrix", ndmin=2),
+        "H_cart": np.loadtxt(path / "H_cart", ndmin=2),
+        "B_matrix": np.loadtxt(path / "B_matrix", ndmin=2),
+        "H_RICs": np.loadtxt(path / "H_RICs", ndmin=2),
         "indices": np.loadtxt(path / "indices", ndmin=1).astype(int),
     }
     rims = np.load(path / "rim_list.npz")

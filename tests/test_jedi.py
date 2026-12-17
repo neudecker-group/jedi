@@ -73,7 +73,7 @@ def check_hessian_shape(case: JediCase):
 
 
 def check_hessian_reference(case: JediCase):
-    np.testing.assert_allclose(case.jedi.H, case.ref["jediInternalHessian"], **TOL)
+    np.testing.assert_allclose(case.jedi.H, case.ref["H_cart"], **TOL)
 
 
 def check_b_matrix_shape(case: JediCase):
@@ -83,24 +83,36 @@ def check_b_matrix_shape(case: JediCase):
     if case.name in H2O_PARTIAL:
         # partial_analysis() keeps B for the RICs before post_process() selects the substructure,
         # so the number of rows is not that of the final rim_list and is taken from the reference.
-        n_rows = case.ref["bmatrix"].shape[0]
+        n_rows = case.ref["B_matrix"].shape[0]
     else:
         n_rows = n_rics(case.jedi.rim_list)
     assert B.shape == (n_rows, 3 * case.hessian_atoms)
 
 
 def check_b_matrix_reference(case: JediCase):
-    np.testing.assert_allclose(case.jedi.B, case.ref["bmatrix"], **TOL)
+    np.testing.assert_allclose(case.jedi.B, case.ref["B_matrix"], **TOL)
+
+
+def check_h_rics_shape(case: JediCase):
+    """H_RICs is square and symmetric, with one row/column per row of B (same RICs as B)."""
+    H_RICs = case.jedi.H_RICs
+    n = case.jedi.B.shape[0]
+    assert H_RICs.shape == (n, n)
+    np.testing.assert_allclose(H_RICs, H_RICs.T, **TOL)
+
+
+def check_h_rics_reference(case: JediCase):
+    np.testing.assert_allclose(case.jedi.H_RICs, case.ref["H_RICs"], **TOL)
 
 
 def check_per_ric_shape(case: JediCase, attr: str):
     assert np.shape(getattr(case.jedi, attr)) == (n_rics(case.ref["rim_list"]),)
 
 
-def check_scalar(case: JediCase, attr: str, ref_key: str):
+def check_scalar(case: JediCase, attr: str):
     value = getattr(case.jedi, attr)
     assert np.ndim(value) == 0
-    np.testing.assert_allclose(value, case.ref[ref_key], **TOL)
+    np.testing.assert_allclose(value, case.ref[attr], **TOL)
 
 
 class TestJEDIN2:
@@ -123,6 +135,13 @@ class TestJEDIN2:
     def test_b_matrix(self, jedi_case):
         check_b_matrix_reference(jedi_case)
 
+    def test_h_rics_shape(self, jedi_case):
+        """One RIC still gives a 2D Hessian in RICs (1 x 1)"""
+        check_h_rics_shape(jedi_case)
+
+    def test_h_rics(self, jedi_case):
+        check_h_rics_reference(jedi_case)
+
     def test_delta_q_shape(self, jedi_case):
         check_per_ric_shape(jedi_case, "delta_q")
 
@@ -131,21 +150,21 @@ class TestJEDIN2:
 
     def test_energies(self, jedi_case):
         """Test if the ab initio energy difference is correct"""
-        check_scalar(jedi_case, "deltaE", "deltaE")
+        check_scalar(jedi_case, "deltaE")
 
     def test_erims_shape(self, jedi_case):
         check_per_ric_shape(jedi_case, "E_RIMs")
         check_per_ric_shape(jedi_case, "proc_E_RIMs")
 
     def test_erims(self, jedi_case):
-        """Test if ERIMs are correct"""
-        np.testing.assert_allclose(jedi_case.jedi.E_RIMs, jedi_case.ref["ERIMs"], **TOL)
+        """Test if E_RIMs are correct"""
+        np.testing.assert_allclose(jedi_case.jedi.E_RIMs, jedi_case.ref["E_RIMs"], **TOL)
 
     def test_erims_total(self, jedi_case):
-        check_scalar(jedi_case, "E_RIMs_total", "ERIMs_total")
+        check_scalar(jedi_case, "E_RIMs_total")
 
     def test_proc_geom_rims(self, jedi_case):
-        check_scalar(jedi_case, "proc_geom_RIMs", "proc_geom_RIMs")
+        check_scalar(jedi_case, "proc_geom_RIMs")
 
 
 class TestJEDIdiethyldisulfid:
@@ -175,6 +194,12 @@ class TestJEDIdiethyldisulfid:
         """Test if bmatrix are correct"""
         check_b_matrix_reference(jedi_case)
 
+    def test_h_rics_shape(self, jedi_case):
+        check_h_rics_shape(jedi_case)
+
+    def test_h_rics(self, jedi_case):
+        check_h_rics_reference(jedi_case)
+
     def test_delta_q_shape(self, jedi_case):
         check_per_ric_shape(jedi_case, "delta_q")
 
@@ -184,25 +209,25 @@ class TestJEDIdiethyldisulfid:
 
     def test_energies(self, jedi_case):
         """Test if the ab initio energy difference is correct"""
-        check_scalar(jedi_case, "deltaE", "deltaE")
+        check_scalar(jedi_case, "deltaE")
 
     def test_erims_shape(self, jedi_case):
         check_per_ric_shape(jedi_case, "E_RIMs")
         check_per_ric_shape(jedi_case, "proc_E_RIMs")
 
     def test_erims(self, jedi_case):
-        """Test if ERIMs are correct"""
-        np.testing.assert_allclose(jedi_case.jedi.E_RIMs, jedi_case.ref["ERIMs"], **TOL)
+        """Test if E_RIMs are correct"""
+        np.testing.assert_allclose(jedi_case.jedi.E_RIMs, jedi_case.ref["E_RIMs"], **TOL)
 
     def test_proc_erims(self, jedi_case):
-        """Test if proc_ERIMs are correct"""
-        np.testing.assert_allclose(jedi_case.jedi.proc_E_RIMs, jedi_case.ref["procERIMs"], **TOL)
+        """Test if proc_E_RIMs are correct"""
+        np.testing.assert_allclose(jedi_case.jedi.proc_E_RIMs, jedi_case.ref["proc_E_RIMs"], **TOL)
 
     def test_erims_total(self, jedi_case):
-        check_scalar(jedi_case, "E_RIMs_total", "ERIMs_total")
+        check_scalar(jedi_case, "E_RIMs_total")
 
     def test_proc_geom_rims(self, jedi_case):
-        check_scalar(jedi_case, "proc_geom_RIMs", "proc_geom_RIMs")
+        check_scalar(jedi_case, "proc_geom_RIMs")
 
 
 class TestJEDIH2OCrystal:
@@ -242,6 +267,15 @@ class TestJEDIH2OCrystal:
     def test_b_matrix(self, jedi_case):
         check_b_matrix_reference(jedi_case)
 
+    @cases(*H2O_FULL_RUNS, *H2O_PARTIAL)
+    def test_h_rics_shape(self, jedi_case):
+        """H_RICs follows from B and the Hessian, so run(indices=...) is not checked separately"""
+        check_h_rics_shape(jedi_case)
+
+    @cases(*H2O_FULL_RUNS, *H2O_PARTIAL)
+    def test_h_rics(self, jedi_case):
+        check_h_rics_reference(jedi_case)
+
     @cases(*H2O_ALL)
     def test_delta_q_shape(self, jedi_case):
         check_per_ric_shape(jedi_case, "delta_q")
@@ -253,7 +287,7 @@ class TestJEDIH2OCrystal:
     @cases("h2o_crystal/run")
     def test_energies(self, jedi_case):
         """deltaE only depends on the two structures, so it is the same in every case"""
-        check_scalar(jedi_case, "deltaE", "deltaE")
+        check_scalar(jedi_case, "deltaE")
 
     @cases(*H2O_ALL)
     def test_erims_shape(self, jedi_case):
@@ -262,19 +296,19 @@ class TestJEDIH2OCrystal:
 
     @cases(*H2O_ALL)
     def test_erims(self, jedi_case):
-        np.testing.assert_allclose(jedi_case.jedi.E_RIMs, jedi_case.ref["ERIMs"], **TOL)
+        np.testing.assert_allclose(jedi_case.jedi.E_RIMs, jedi_case.ref["E_RIMs"], **TOL)
 
     @cases(*H2O_ALL)
     def test_proc_erims(self, jedi_case):
-        np.testing.assert_allclose(jedi_case.jedi.proc_E_RIMs, jedi_case.ref["procERIMs"], **TOL)
+        np.testing.assert_allclose(jedi_case.jedi.proc_E_RIMs, jedi_case.ref["proc_E_RIMs"], **TOL)
 
     @cases(*H2O_ALL)
     def test_erims_total(self, jedi_case):
-        check_scalar(jedi_case, "E_RIMs_total", "ERIMs_total")
+        check_scalar(jedi_case, "E_RIMs_total")
 
     @cases(*H2O_ALL)
     def test_proc_geom_rims(self, jedi_case):
-        check_scalar(jedi_case, "proc_geom_RIMs", "proc_geom_RIMs")
+        check_scalar(jedi_case, "proc_geom_RIMs")
 
 
 @cases(*JEDI_CASES)
@@ -307,6 +341,15 @@ class TestJEDIConsistency:
             expected = np.sort(jedi_case.custom_bonds, axis=1)
             expected = expected[np.lexsort((expected[:, 1], expected[:, 0]))]
             np.testing.assert_array_equal(jedi_case.jedi.custom_bonds, expected)
+
+
+# Only the cases without a substructure: after run(indices=...) and partial_analysis(), H_RICs still covers
+# the RICs before the substructure was selected, while delta_q and E_RIMs only cover the selected ones.
+@cases("n2", "diethyldisulfid", *H2O_FULL_RUNS)
+def test_erims_from_h_rics(jedi_case):
+    """E_RIMs are the harmonic energies 0.5 * dq_i * (H_RICs @ dq)_i of the RICs"""
+    j = jedi_case.jedi
+    np.testing.assert_allclose(j.E_RIMs, 0.5 * j.delta_q * (j.H_RICs @ j.delta_q), **TOL)
 
 
 class TestGetRims:

@@ -16,6 +16,7 @@ from strainjedi.jedi import Jedi
 STATE_PROPERTIES = [
     "H",
     "B",
+    "H_RICs",
     "delta_q",
     "rim_list",
     "custom_bonds",
