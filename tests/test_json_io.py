@@ -94,26 +94,38 @@ def test_roundtrip_after_partial_analysis(h2o_partial, h2o_indices, tmp_path):
     assert list(loaded.indices) == h2o_indices
 
 
-def test_roundtrip_with_custom_bonds(deds_opt, deds_dist, deds_vibdata, tmp_path):
-    j = Jedi(deds_opt, deds_dist, deds_vibdata)
-    j.add_custom_bonds(np.array([[0, 5]]))
+@pytest.fixture(scope="module")
+def h2o_custom_run(h2o_opt, h2o_dist, h2o_vibdata, h2o_custom_bonds):
+    """Water crystal with its hydrogen bonds as custom bonds."""
+    j = Jedi(h2o_opt, h2o_dist, h2o_vibdata)
+    j.add_custom_bonds(h2o_custom_bonds)
     j.run(printout=False)
-    loaded = roundtrip(j, tmp_path)
-    assert_same_state(loaded, j)
-    np.testing.assert_array_equal(loaded.custom_bonds, [[0, 5]])
+    return j
+
+
+def test_roundtrip_with_custom_bonds(h2o_custom_run, h2o_custom_bonds, tmp_path):
+    loaded = roundtrip(h2o_custom_run, tmp_path)
+    assert_same_state(loaded, h2o_custom_run)
+    # Jedi stores the custom bonds sorted; they must still be the hydrogen bonds that were given
+    assert {tuple(sorted(b)) for b in loaded.custom_bonds.tolist()} == {
+        tuple(sorted(b)) for b in h2o_custom_bonds.tolist()
+    }
 
 
 @pytest.fixture
 def no_rendering(monkeypatch):
     """Skip drawing and saving the plots: these tests only compare the visualization data.
 
-    Rendering itself is tested in test_jedi.py (TestVisualize).
+    Rendering itself is tested in test_visualization.py.
     """
     monkeypatch.setattr(MatplotlibVisualizer, "run", lambda self, *args, **kwargs: None)
 
 
 def visualization_summary(jedi: Jedi, output_dir, **kwargs) -> dict:
-    """Run visualize() and return the per-mode bonds, energies and colours it produced."""
+    """Run visualize() and return the per-mode bonds, energies and colours it produced.
+
+    Bonds across the cell boundary of periodic structures are drawn as halves (pbc_split_bonds).
+    """
     jedi.visualize(output_dir=output_dir, show=False, **kwargs)
     summary = {}
     for mode, data in jedi.visualization_data.items():
@@ -123,6 +135,8 @@ def visualization_summary(jedi: Jedi, output_dir, **kwargs) -> dict:
             "energies": bond_data["energies"],
             "custom_bonds": bond_data["custom_bonds"],
             "custom_energies": bond_data["custom_energies"],
+            "split_bonds": [b["original_bond"] for b in bond_data["pbc_split_bonds"]],
+            "split_energies": [b["energy"] for b in bond_data["pbc_split_bonds"]],
             "atom_colors": color_data["atom_colors"],
             "max_strain": color_data["max_strain"],
         }
@@ -159,10 +173,8 @@ def test_loaded_partial_analysis_visualizes_like_the_original(h2o_partial, tmp_p
 
 
 @pytest.mark.usefixtures("no_rendering")
-def test_loaded_custom_bonds_visualize_like_the_original(deds_opt, deds_dist, deds_vibdata, tmp_path):
-    j = Jedi(deds_opt, deds_dist, deds_vibdata)
-    j.add_custom_bonds(np.array([[0, 5]]))
-    j.run(printout=False)
+def test_loaded_custom_bonds_visualize_like_the_original(h2o_custom_run, tmp_path):
+    j = h2o_custom_run
     expected = visualization_summary(j, tmp_path / "original")
     loaded = roundtrip(j, tmp_path)
     actual = visualization_summary(loaded, tmp_path / "loaded")
