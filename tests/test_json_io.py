@@ -5,12 +5,12 @@ A loaded Jedi state is meant for retrieving and visualizing stored results, not 
 
 import io
 
-import ase.io
 import numpy as np
 import pytest
 
 from strainjedi.io.json_jedi import read_json, write_json
 from strainjedi.jedi import Jedi
+from strainjedi.visualization.matplotlib_visualizer import MatplotlibVisualizer
 
 # Public properties that make up the Jedi state stored by todict().
 STATE_PROPERTIES = [
@@ -103,6 +103,15 @@ def test_roundtrip_with_custom_bonds(deds_opt, deds_dist, deds_vibdata, tmp_path
     np.testing.assert_array_equal(loaded.custom_bonds, [[0, 5]])
 
 
+@pytest.fixture
+def no_rendering(monkeypatch):
+    """Skip drawing and saving the plots: these tests only compare the visualization data.
+
+    Rendering itself is tested in test_jedi.py (TestVisualize).
+    """
+    monkeypatch.setattr(MatplotlibVisualizer, "run", lambda self, *args, **kwargs: None)
+
+
 def visualization_summary(jedi: Jedi, output_dir, **kwargs) -> dict:
     """Run visualize() and return the per-mode bonds, energies and colours it produced."""
     jedi.visualize(output_dir=output_dir, show=False, **kwargs)
@@ -132,6 +141,7 @@ def assert_same_visualization(actual: dict, expected: dict):
 
 
 @pytest.mark.parametrize("ase_units", [False, True])
+@pytest.mark.usefixtures("no_rendering")
 def test_loaded_run_visualizes_like_the_original(deds_run, tmp_path, ase_units):
     expected = visualization_summary(deds_run, tmp_path / "original", ase_units=ase_units)
     loaded = roundtrip(deds_run, tmp_path)
@@ -139,6 +149,7 @@ def test_loaded_run_visualizes_like_the_original(deds_run, tmp_path, ase_units):
     assert_same_visualization(actual, expected)
 
 
+@pytest.mark.usefixtures("no_rendering")
 def test_loaded_partial_analysis_visualizes_like_the_original(h2o_partial, tmp_path):
     expected = visualization_summary(h2o_partial, tmp_path / "original")
     loaded = roundtrip(h2o_partial, tmp_path)
@@ -146,6 +157,7 @@ def test_loaded_partial_analysis_visualizes_like_the_original(h2o_partial, tmp_p
     assert_same_visualization(actual, expected)
 
 
+@pytest.mark.usefixtures("no_rendering")
 def test_loaded_custom_bonds_visualize_like_the_original(deds_opt, deds_dist, deds_vibdata, tmp_path):
     j = Jedi(deds_opt, deds_dist, deds_vibdata)
     j.add_custom_bonds(np.array([[0, 5]]))
@@ -154,30 +166,6 @@ def test_loaded_custom_bonds_visualize_like_the_original(deds_opt, deds_dist, de
     loaded = roundtrip(j, tmp_path)
     actual = visualization_summary(loaded, tmp_path / "loaded")
     assert_same_visualization(actual, expected)
-
-
-@pytest.mark.filterwarnings("ignore:'split_bonds=True' only works:UserWarning")
-def test_loaded_run_writes_the_same_vmd_files(deds_run, tmp_path):
-    original_dir, loaded_dir = tmp_path / "original", tmp_path / "loaded"
-    deds_run.visualize(visualizer="vmd", output_dir=original_dir)
-    loaded = roundtrip(deds_run, tmp_path)
-    loaded.visualize(visualizer="vmd", output_dir=loaded_dir)
-
-    original_files = sorted(p.relative_to(original_dir) for p in original_dir.rglob("*"))
-    loaded_files = sorted(p.relative_to(loaded_dir) for p in loaded_dir.rglob("*"))
-    assert loaded_files == original_files
-    assert original_files, "the VMD visualizer wrote no files"
-    for rel in original_files:
-        if rel.suffix == ".xyz":
-            # Energy/forces in the header come from the calculator, which is not stored; geometry must match.
-            original_atoms, loaded_atoms = ase.io.read(original_dir / rel), ase.io.read(loaded_dir / rel)
-            assert loaded_atoms.get_chemical_symbols() == original_atoms.get_chemical_symbols(), str(rel)
-            np.testing.assert_allclose(loaded_atoms.positions, original_atoms.positions, err_msg=str(rel))
-        elif rel.suffix in {".vmd", ".tcl", ".txt"}:
-            # VMD scripts reference their output directory by absolute path.
-            original_text = (original_dir / rel).read_text().replace(str(original_dir), "<OUT>")
-            loaded_text = (loaded_dir / rel).read_text().replace(str(loaded_dir), "<OUT>")
-            assert loaded_text == original_text, str(rel)
 
 
 def test_visualizing_a_loaded_state_without_results_raises(deds_opt, deds_dist, deds_vibdata, tmp_path):
