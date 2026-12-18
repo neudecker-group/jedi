@@ -153,14 +153,16 @@ def deds_jedi_fresh(deds_opt, deds_dist, deds_vibdata):
     return Jedi(deds_opt, deds_dist, deds_vibdata)
 
 
-def _build_jedi_case(name: str, request) -> JediCase:
+def _build_jedi_case(name: str, request, **run_kwargs) -> JediCase:
+    """Build a case; run_kwargs (e.g. printout, ase_units) are passed on to run()/partial_analysis()."""
+    run_kwargs = {"printout": False, **run_kwargs}
     resources = path_to_test_resources()
 
     if name in ("n2", "diethyldisulfid"):
         prefix = "n2" if name == "n2" else "deds"
         atoms0 = request.getfixturevalue(f"{prefix}_opt")
         j = Jedi(atoms0, request.getfixturevalue(f"{prefix}_dist"), request.getfixturevalue(f"{prefix}_vibdata"))
-        j.run(printout=False)
+        j.run(**run_kwargs)
         return JediCase(name, j, load_reference(resources / name), len(atoms0), None)
 
     with_custom_bonds, mode = H2O_CRYSTAL_CASES[name.removeprefix("h2o_crystal/")]
@@ -173,11 +175,11 @@ def _build_jedi_case(name: str, request) -> JediCase:
     if custom_bonds is not None:
         j.add_custom_bonds(custom_bonds)
     if mode == "run":
-        j.run(printout=False)
+        j.run(**run_kwargs)
     elif mode == "indices":
-        j.run(indices=indices, printout=False)
+        j.run(indices=indices, **run_kwargs)
     else:
-        j.partial_analysis(indices=indices, printout=False)
+        j.partial_analysis(indices=indices, **run_kwargs)
 
     hessian_atoms = len(indices) if mode == "partial" else len(atoms0)
     return JediCase(name, j, load_reference(resources / name), hessian_atoms, custom_bonds)
