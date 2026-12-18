@@ -86,6 +86,11 @@ def main() -> None:
         # Set hessian tensor for use in jedi
         h4d = vib.get_vibrations()
 
+        # Hessian and energies have to come from the same method, so the energies are computed as well.
+        if energies_kcal is not None:
+            print(f"Energies from {args.energies} are ignored and computed with {args.oinp} like the Hessian.")
+            energies_kcal = None
+
     # Handle Energies
     if energies_kcal is None:
         print(f"No energies found. Trying to compute with {args.oinp}")
