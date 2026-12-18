@@ -94,12 +94,6 @@ class MatplotlibVisualizer:
             )
 
         if split_bonds and len(pbc_split_bonds) > 0:
-            for idx, pbc_bond in enumerate(pbc_split_bonds[:3]):  # Nur erste 3
-                atom_idx = pbc_bond["atom_index"]
-                p1 = pos[atom_idx]
-                p2 = pbc_bond["dummy_position"]
-                midpoint = (p1 + p2) / 2
-
             for pbc_bond in pbc_split_bonds:
                 atom_idx = pbc_bond["atom_index"]
                 p1 = pos[atom_idx]

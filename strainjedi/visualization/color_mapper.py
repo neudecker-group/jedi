@@ -4,7 +4,7 @@ import ase.neighborlist
 import numpy as np
 from ase.atoms import Atom
 from ase.data.vdw import vdw_radii
-from matplotlib import cm, colormaps
+from matplotlib import colormaps
 from matplotlib.colors import Colormap
 
 from strainjedi import rics, utils
@@ -60,11 +60,23 @@ class ColorMapper:
         n_regular = len(self.rim_list[0])
         n_custom = len(self.rim_list[1])
 
+        # Bonds outside the analysed substructure are drawn with the energy NaN (black).
+        # They are added before handling the PBC, so that they are split/imaged like all other bonds.
+        if len(self.indices) < len(self.atomsF):
+            unanalyzed_regular, unanalyzed_custom = self.get_unanalyzed_bonds()
+            E_array = np.vstack(
+                (
+                    E_array[:n_regular],
+                    unanalyzed_regular,
+                    E_array[n_regular : n_regular + n_custom],
+                    unanalyzed_custom,
+                )
+            )
+            n_regular += len(unanalyzed_regular)
+            n_custom += len(unanalyzed_custom)
+
         if self.atomsF.pbc.any():
             E_array, n_regular, n_custom = self.handle_pbc(E_array, n_regular, n_custom)
-
-        if len(self.indices) < len(self.atomsF):
-            E_array = self.add_unanalyzed_bonds(E_array)
 
         regular_bonds = E_array[:n_regular]
         custom_bonds_section = E_array[n_regular : n_regular + n_custom]
@@ -130,32 +142,34 @@ class ColorMapper:
             or (dihedral[2] == bond[1] and dihedral[3] == bond[0])
         )
 
-    def add_unanalyzed_bonds(self, E_array):
+    def get_unanalyzed_bonds(self):
+        """Bonds and custom bonds of the whole structure that are not in the analysed RICs.
 
-        full_indices = np.arange(0, len(self.atomsF))
-        full_rims = rics.calculate(self.atomsF, full_indices, self.custom_bonds)
-        analyzed_bonds = {tuple(sorted([int(b[0]), int(b[1])])) for b in E_array[:, :2]}
+        Returns two arrays of rows [atom_1, atom_2, NaN]: one for the bonds, one for the custom bonds.
+        """
+        full_rims = rics.calculate(self.atomsF, np.arange(len(self.atomsF)), self.custom_bonds)
 
         unanalyzed = []
-        for bond in full_rims[0]:
-            bond_tuple = tuple(sorted([int(bond[0]), int(bond[1])]))
-            if bond_tuple not in analyzed_bonds:
-                unanalyzed.append([bond[0], bond[1], np.nan])
+        for analyzed, full in ((self.rim_list[0], full_rims[0]), (self.rim_list[1], full_rims[1])):
+            analyzed_bonds = {tuple(sorted((int(b[0]), int(b[1])))) for b in analyzed}
+            rows = [
+                [bond[0], bond[1], np.nan]
+                for bond in full
+                if tuple(sorted((int(bond[0]), int(bond[1])))) not in analyzed_bonds
+            ]
+            unanalyzed.append(np.array(rows, dtype=float).reshape(-1, 3))
 
-        if len(unanalyzed) > 0:
-            E_array = np.vstack((E_array, unanalyzed))
-
-        return E_array
+        return unanalyzed[0], unanalyzed[1]
 
     def handle_pbc(self, E_array, n_regular, n_custom):
 
         mol = self.atoms_vis.copy()
 
-        rim_list = self.rim_list
         n_orig = len(self.atomsF)
 
-        bondscheck = rim_list[0][:, (0, 1)] if n_regular > 0 else np.empty((0, 2), dtype=int)
-        customcheck = rim_list[1][:, (0, 1)] if n_custom > 0 else np.empty((0, 2), dtype=int)
+        # all bonds to draw (analysed and unanalysed), sorted like original_rim below
+        bondscheck = np.sort(E_array[:n_regular, :2].astype(int), axis=1)
+        customcheck = np.sort(E_array[n_regular : n_regular + n_custom, :2].astype(int), axis=1)
 
         cutoff = [vdw_radii[atom.number] * self.vdwf for atom in self.atomsF]
 
@@ -250,6 +264,7 @@ class ColorMapper:
                     custom_to_remove.add(original_tuple)
 
         # Remove original cross-cell regular bonds
+        orig_n_regular = n_regular
         regular_section = E_array[:n_regular]
         if regular_to_remove:
             keep_mask = np.ones(len(regular_section), dtype=bool)
@@ -261,7 +276,6 @@ class ColorMapper:
         n_regular = len(regular_section)
 
         # Remove original cross-cell custom bonds
-        orig_n_regular = len(self.rim_list[0])
         custom_section = E_array[orig_n_regular : orig_n_regular + n_custom]
         if custom_to_remove and n_custom > 0:
             keep_mask = np.ones(len(custom_section), dtype=bool)
@@ -314,12 +328,12 @@ class ColorMapper:
                 colors.append([R, G, B])
 
         elif colormap == "magma":
-            cmap = cm.get_cmap("magma").reversed()
+            cmap = colormaps["magma"].reversed()
             adjusted = gradient * (1 - 0.175 - 0.15) + 0.15
             colors = cmap(adjusted)[:, :3].tolist()
 
         elif colormap in list(colormaps):
-            colors = cm.get_cmap(colormap)(gradient)[:, :3].tolist()
+            colors = colormaps[colormap](gradient)[:, :3].tolist()
 
         else:
             raise ValueError(f"Unknown color scheme: {colormap}. Pass a string or a matplotlib Colormap object.")

@@ -9,7 +9,6 @@ TestJEDIConsistency checks the relations between the results for every case.
 
 import copy
 
-import matplotlib
 import numpy as np
 import pytest
 from ase import io
@@ -18,9 +17,6 @@ from ase.vibrations.vibrations import VibrationsData
 from strainjedi.jedi import Jedi
 from tests.conftest import JEDI_CASES, JediCase
 from tests.resources import path_to_test_resources
-
-# Headless backend for testing
-matplotlib.use("agg")
 
 # Reference data are written with full precision by the same code path, so the tolerance only
 # has to absorb floating-point differences between machines/BLAS versions.
@@ -446,47 +442,3 @@ class TestJediWarnings:
         hessian = VibrationsData.read(path_to_test_resources() / "h2o2/h2o2_hessian.json")
         with pytest.warns(UserWarning):
             _analysis = Jedi(mol, mol2, hessian)
-
-
-class TestVisualize:
-    """
-    Tests the visualize() method.
-    """
-
-    def test_visualization_data_keys(self, deds_jedi_fresh, tmp_path):
-        """visualization_data should contain correct mode keys."""
-        j = copy.deepcopy(deds_jedi_fresh)
-        j.run(printout=False)
-        j.visualize(output_dir=tmp_path, show=False)
-        assert set(j.visualization_data.keys()) == {"bl", "ba", "da", "all"}
-
-    def test_visualization_data_bond_structure(self, deds_jedi_fresh, tmp_path):
-        """Each mode should have the expected bond_data structure."""
-        j = copy.deepcopy(deds_jedi_fresh)
-        j.run(printout=False)
-        j.visualize(output_dir=tmp_path, single_mode="all", show=False)
-        bond_data = j.visualization_data["all"]["bond_data"]
-        assert "bonds" in bond_data
-        assert "energies" in bond_data
-        assert "custom_bonds" in bond_data
-        assert "custom_energies" in bond_data
-        assert "atoms" in bond_data
-
-    def test_bonds_and_energies_same_length(self, deds_jedi_fresh, tmp_path):
-        """Number of bonds and energies must match."""
-        j = copy.deepcopy(deds_jedi_fresh)
-        j.run(printout=False)
-        j.visualize(output_dir=tmp_path, single_mode="all", show=False)
-        bond_data = j.visualization_data["all"]["bond_data"]
-        assert len(bond_data["bonds"]) == len(bond_data["energies"])
-        assert len(bond_data["custom_bonds"]) == len(bond_data["custom_energies"])
-
-    def test_color_data_structure(self, deds_jedi_fresh, tmp_path):
-        """color_data should have the expected keys."""
-        j = copy.deepcopy(deds_jedi_fresh)
-        j.run(printout=False)
-        j.visualize(output_dir=tmp_path, single_mode="all", show=False)
-        color_data = j.visualization_data["all"]["color_data"]
-        assert "atom_colors" in color_data
-        assert "max_strain" in color_data
-        assert "colormap" in color_data

@@ -150,6 +150,7 @@ def test_loaded_run_visualizes_like_the_original(deds_run, tmp_path, ase_units):
 
 
 @pytest.mark.usefixtures("no_rendering")
+@pytest.mark.filterwarnings("ignore:Mode '.*' has no strain energy:UserWarning")
 def test_loaded_partial_analysis_visualizes_like_the_original(h2o_partial, tmp_path):
     expected = visualization_summary(h2o_partial, tmp_path / "original")
     loaded = roundtrip(h2o_partial, tmp_path)
